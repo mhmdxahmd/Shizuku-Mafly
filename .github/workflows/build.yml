@@ -1,0 +1,147 @@
+# ============================================================
+#  Shizuku-Mafly · 自动构建 APK
+# ============================================================
+
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          log-accepted-android-sdk-licenses: true
+
+      # 项目要求：compileSdk 36 / build-tools 36.0.0 / NDK 29.0.13113456 / CMake 3.31.0。
+      # 这几样 runner 上都没有预装，缺一个就编不出来，这里一次性装齐。
+      # 以后改了 build.gradle 里的版本号，这三行也要跟着改。
+      - name: Install Android SDK components
+        run: |
+          set -euo pipefail
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;29.0.13113456" \
+            "cmake;3.31.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # 网页上传/解压常丢可执行位和 LF 换行；另外 settings.gradle 读 local.properties
+      # 时没做判空，仓库里只要存在这个文件（哪怕只写 sdk.dir）构建就会直接崩，这里删掉。
+      - name: Prepare build files
+        run: |
+          set -euo pipefail
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          rm -f local.properties
+
+      # 没配 Secrets 就用内置调试签名（签名固定，新版本能直接覆盖安装）；
+      # 想换成自己的正式签名，就加 4 个 Secrets：KEYSTORE_BASE64 / KEYSTORE_PASSWORD /
+      # KEYSTORE_ALIAS / KEYSTORE_ALIAS_PASSWORD，本步骤会自动优先使用它们。
+      - name: Configure signing
+        env:
+          SIGN_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
+          SIGN_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGN_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          SIGN_ALIAS_PASSWORD: ${{ secrets.KEYSTORE_ALIAS_PASSWORD }}
+          DEFAULT_KEYSTORE_B64: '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'
+        run: |
+          set -euo pipefail
+          if [ -n "${SIGN_KEYSTORE:-}" ]; then
+            printf '%s' "$SIGN_KEYSTORE" | base64 -d > key.jks
+            STORE_PASS="${SIGN_STORE_PASSWORD}"
+            KEY_ALIAS="${SIGN_ALIAS}"
+            KEY_PASS="${SIGN_ALIAS_PASSWORD}"
+            echo "签名：使用仓库 Secrets 里的正式密钥"
+          else
+            printf '%s' "$DEFAULT_KEYSTORE_B64" | base64 -d > key.jks
+            STORE_PASS="android"
+            KEY_ALIAS="androiddebugkey"
+            KEY_PASS="android"
+            echo "签名：内置调试签名"
+          fi
+          {
+            echo "KEYSTORE_FILE=../key.jks"
+            echo "KEYSTORE_PASSWORD=${STORE_PASS}"
+            echo "KEYSTORE_ALIAS=${KEY_ALIAS}"
+            echo "KEYSTORE_ALIAS_PASSWORD=${KEY_PASS}"
+          } > signing.properties
+          rm -f "$HOME/.android/debug.keystore"
+
+      - name: Build release APK
+        run: ./gradlew :manager:assembleRelease --stacktrace
+
+      - name: Collect APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find manager/build/outputs/apk/release -type f -name '*.apk' -exec cp {} dist/ \;
+          if ! ls dist/*.apk > /dev/null 2>&1; then
+            echo "::error::构建结束但没有产出 APK"
+            exit 1
+          fi
+          ls -lh dist/
+
+      - name: Verify APK
+        run: |
+          set -euo pipefail
+          apk=$(ls -1 dist/*.apk | head -n 1)
+          {
+            echo "### $(basename "$apk")"
+            echo ""
+            echo "- 大小：$(du -h "$apk" | cut -f1)"
+            echo "- SHA256：$(sha256sum "$apk" | cut -d' ' -f1)"
+            echo ""
+            echo '```'
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | head -n 6 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shizuku-Mafly-build-${{ github.run_number }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          generate_release_notes: true
