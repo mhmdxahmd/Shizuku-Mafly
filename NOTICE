@@ -1,0 +1,31 @@
+Shizuku-Mafly
+Copyright (C) 2026 Mafly (https://github.com/mhmdxahmd/mafly)
+
+This product is a modified build of Shizuku (https://github.com/RikkaApps/Shizuku),
+Copyright (C) RikkaApps, licensed under the Apache License, Version 2.0.
+
+Modifications made in this fork, compared to upstream Shizuku 13.7.0:
+
+1. manager/src/main/java/moe/shizuku/manager/home/AdbDialogFragment.kt
+   - Wrap the adb_wifi_enabled / adb_enabled / adb_allowed_connection_time writes in
+     try-catch. On Android 17 (SDK 37) these writes require MANAGE_DEBUGGING and
+     WRITE_SECURE_SETTINGS is no longer enough; the thrown SecurityException is caught
+     so the manager no longer crashes.
+2. manager/src/main/java/moe/shizuku/manager/receiver/BootCompleteReceiver.kt
+   - Same try-catch for the boot-time writes.
+   - The mDNS probe now retries up to 4 times (8 s each) instead of giving up after 3 s.
+3. Rebranding
+   - Application name: Shizuku-Mafly
+   - Launcher icons, adaptive icon and TV banner replaced with the Mafly artwork
+   - New "Mafly" links section in Settings (GitHub, Telegram channel, Telegram group,
+     website, email) and extra links in the About dialog
+4. Localisation
+   - Chinese (Simplified), English, Arabic and Persian strings for the new entries
+   - In-app language selection was already provided by upstream and covers these
+     languages through ShizukuLocales
+5. Version
+   - versionCode 130701, versionName 13.7.0-mafly
+   - Removed the git-based versionCode/versionName calculation so the project builds
+     from a plain source archive without a git repository
+
+The full license text is in LICENSE. Upstream copyright notices are kept unchanged.
